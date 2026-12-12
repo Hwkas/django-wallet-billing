@@ -12,40 +12,60 @@ The state diagram, ER diagram and key implementation decisions are in **[docs/DE
 ## Stack
 
 - Python 3.13, Django 6.1, Django REST Framework, SimpleJWT
-- PostgreSQL 16 through docker compose (SQLite works for quick local runs)
+- PostgreSQL 19, gunicorn and WhiteNoise, all run with Docker Compose (SQLite works for quick local runs)
 - pytest, pytest-django and time-machine for tests
 
-## Setup
+## Quick start (Docker, one command)
 
-You need [uv](https://docs.astral.sh/uv/) installed. Docker is optional and only needed for PostgreSQL.
+You need Docker with Compose v2 and `make`.
+
+```bash
+make up
+```
+
+This builds the image and starts three containers. It waits until they are healthy.
+
+| Service | What it does |
+|---|---|
+| `db` | PostgreSQL 19 on `localhost:5432` |
+| `app` | The API on **http://localhost:8000/api/**. It runs migrations on startup, then gunicorn. |
+| `billing` | Runs `bill_active_sessions` every 60s (set by `BILLING_INTERVAL_SECONDS`), so running sessions are billed with no manual calls |
+
+Other targets (run `make` to list them all):
+
+```bash
+make test      # run the test suite inside the container against PostgreSQL
+make logs      # follow logs from all services
+make bill      # run one billing pass now
+make shell     # Django shell in the app container
+make down      # stop (keeps data);  make clean  # stop and delete the DB volume
+```
+
+Configuration is read from the environment, or from a `.env` file next to `compose.yml`. See [.env.example](.env.example).
+
+## Local setup without Docker
+
+You need [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync                                   # create .venv and install dependencies
-```
-
-**Option A: SQLite (no other setup)**
-
-```bash
-uv run python manage.py migrate
+uv run python manage.py migrate           # SQLite (db.sqlite3) by default
 uv run python manage.py runserver
 ```
 
-**Option B: PostgreSQL**
+To use the Postgres container from a local run:
 
 ```bash
 docker compose up -d db
 export DATABASE_URL=postgres://wallet:wallet@localhost:5432/wallet_billing
-uv run python manage.py migrate
-uv run python manage.py runserver
+uv run python manage.py migrate && uv run python manage.py runserver
 ```
-
-The settings come from environment variables. See [.env.example](.env.example) for `DATABASE_URL`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` and `RECHARGE_WEBHOOK_SECRET`.
 
 ## Running the tests
 
 ```bash
-uv run pytest                 # SQLite
-DATABASE_URL=postgres://wallet:wallet@localhost:5432/wallet_billing uv run pytest   # PostgreSQL
+make test                     # in Docker, against PostgreSQL
+make test-local               # locally with uv, against SQLite (same as: uv run pytest)
 ```
 
 Required scenarios and where they're tested:
@@ -85,10 +105,11 @@ All endpoints are under `/api/`. Every endpoint except register, token and the r
 | POST | `/sessions/{id}/end/` | participants | in_progress → completed (settles unbilled minutes first) |
 | POST | `/sessions/{id}/cancel/` | USER | any state before in_progress → cancelled |
 
-Periodic billing for every running session:
+Periodic billing for every running session. Under Docker the `billing` container does this automatically. To run it by hand:
 
 ```bash
-uv run python manage.py bill_active_sessions     # e.g. run from cron every minute
+make bill                                        # in Docker
+uv run python manage.py bill_active_sessions     # locally, e.g. from cron every minute
 ```
 
 Errors look like `{"error": {"code": "invalid_transition", "message": "..."}}`:
@@ -135,6 +156,10 @@ wallet/          Wallet, WalletTransaction ledger, Recharge, wallet services, we
 consultations/   ConsultationSession, state machine and billing services, bill command
 tests/           pytest suite (required scenarios 01–06, plus accounts)
 docs/DESIGN.md   state diagram, ER diagram, implementation decisions
+docker/          container entrypoint (runs migrations, then the command)
+Dockerfile       uv-based image; gunicorn serves the API
+compose.yml      db + app + billing services
+Makefile         one-command workflows (make up / make test / ...)
 ```
 
 ## AI usage disclosure

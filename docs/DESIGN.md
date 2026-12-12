@@ -128,5 +128,5 @@ The tests use pytest, pytest-django and `time-machine`. The clock is frozen and 
 
 ### Known limitations and possible next steps
 - SQLite ignores `SELECT … FOR UPDATE`. The tests check the logic, but true concurrent safety needs PostgreSQL. The database constraints still apply on both.
-- Billing on demand plus a cron command meets the brief. In production, a Celery beat task (or similar) would call the same `bill_session()`.
+- Periodic billing is a small `billing` container that runs the management command in a loop (every 60s by default). It is simple, and safe to run more than once, because billing is idempotent. In production, a Celery beat task (or similar) would call the same `bill_session()`.
 - Wallets have a single currency (INR), as the brief allows.
