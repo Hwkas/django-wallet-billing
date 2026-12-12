@@ -126,33 +126,138 @@ Errors look like `{"error": {"code": "invalid_transition", "message": "..."}}`:
 - 403 means the wrong role, or not your session.
 - 404 means not found.
 
-### Walkthrough with curl
+### Walkthrough with curl or Postman
+
+Each step is one curl command. You can paste it into a terminal, or import it into Postman with **Import → Raw text**.
+
+Values in `{{double braces}}` come from earlier responses:
+
+- **In Postman:** set each one as a variable in your environment.
+- **In a terminal:** replace each one with the actual value.
+
+| Variable | Where it comes from |
+|---|---|
+| `{{provider_id}}` | `id` in the step 2 response |
+| `{{user_token}}` | `access` in the step 3 response |
+| `{{provider_token}}` | `access` in the step 4 response |
+| `{{reference}}` | `reference` in the step 5 response |
+| `{{session_id}}` | `id` in the step 8 response |
+
+If `alice` or `drbob` already exists, use other usernames.
+
+**1. Register a user**
 
 ```bash
-API=http://127.0.0.1:8000/api
-json='Content-Type: application/json'
+curl --location 'http://localhost:8000/api/auth/register/' \
+--header 'Content-Type: application/json' \
+--data-raw '{"username": "alice", "password": "pass12345", "role": "USER"}'
+```
 
-curl -s -X POST $API/auth/register/ -H "$json" -d '{"username":"alice","password":"pass12345","role":"USER"}'
-curl -s -X POST $API/auth/register/ -H "$json" -d '{"username":"drbob","password":"pass12345","role":"PROVIDER","per_minute_rate":"50.00"}'
+**2. Register a provider.** Save `id` as `provider_id`.
 
-USER=$(curl -s -X POST $API/auth/token/ -H "$json" -d '{"username":"alice","password":"pass12345"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["access"])')
-PROV=$(curl -s -X POST $API/auth/token/ -H "$json" -d '{"username":"drbob","password":"pass12345"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["access"])')
-PROVIDER_ID=$(curl -s $API/auth/me/ -H "Authorization: Bearer $PROV" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
+```bash
+curl --location 'http://localhost:8000/api/auth/register/' \
+--header 'Content-Type: application/json' \
+--data-raw '{"username": "drbob", "password": "pass12345", "role": "PROVIDER", "per_minute_rate": "50.00"}'
+```
 
-# Recharge 500, then have the mock gateway confirm it (sending it twice credits once)
-REF=$(curl -s -X POST $API/wallet/recharges/ -H "Authorization: Bearer $USER" -H "$json" -d '{"amount":"500.00"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["reference"])')
-curl -s -X POST $API/wallet/recharges/callback/ -H "X-Webhook-Secret: dev-webhook-secret" -H "$json" -d "{\"reference\":\"$REF\",\"status\":\"success\"}"
-curl -s -X POST $API/wallet/recharges/callback/ -H "X-Webhook-Secret: dev-webhook-secret" -H "$json" -d "{\"reference\":\"$REF\",\"status\":\"success\"}"
-curl -s $API/wallet/ -H "Authorization: Bearer $USER"
+**3. Log in as the user.** Save `access` as `user_token`.
 
-# Session lifecycle
-SID=$(curl -s -X POST $API/sessions/ -H "Authorization: Bearer $USER" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
-curl -s -X POST $API/sessions/$SID/assign/ -H "Authorization: Bearer $USER" -H "$json" -d "{\"provider_id\":$PROVIDER_ID}"
-curl -s -X POST $API/sessions/$SID/accept/ -H "Authorization: Bearer $PROV"
-curl -s -X POST $API/sessions/$SID/start/  -H "Authorization: Bearer $USER"
-# ...wait a minute or two...
-curl -s -X POST $API/sessions/$SID/bill/   -H "Authorization: Bearer $USER"
-curl -s -X POST $API/sessions/$SID/end/    -H "Authorization: Bearer $USER"
+```bash
+curl --location 'http://localhost:8000/api/auth/token/' \
+--header 'Content-Type: application/json' \
+--data-raw '{"username": "alice", "password": "pass12345"}'
+```
+
+**4. Log in as the provider.** Save `access` as `provider_token`.
+
+```bash
+curl --location 'http://localhost:8000/api/auth/token/' \
+--header 'Content-Type: application/json' \
+--data-raw '{"username": "drbob", "password": "pass12345"}'
+```
+
+**5. Start a mock recharge of ₹500.** It is created as `pending`. Save `reference` as `reference`.
+
+```bash
+curl --location 'http://localhost:8000/api/wallet/recharges/' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer {{user_token}}' \
+--data-raw '{"amount": "500.00"}'
+```
+
+**6. Gateway callback marks the recharge successful.** Send it twice. The first response has `"applied": true`, and the second has `"applied": false`: the wallet is credited only once.
+
+```bash
+curl --location 'http://localhost:8000/api/wallet/recharges/callback/' \
+--header 'Content-Type: application/json' \
+--header 'X-Webhook-Secret: dev-webhook-secret' \
+--data-raw '{"reference": "{{reference}}", "status": "success"}'
+```
+
+**7. Check the wallet balance.** It should be `500.00`.
+
+```bash
+curl --location 'http://localhost:8000/api/wallet/' \
+--header 'Authorization: Bearer {{user_token}}'
+```
+
+**8. Create a session.** Save `id` as `session_id`.
+
+```bash
+curl --location --request POST 'http://localhost:8000/api/sessions/' \
+--header 'Authorization: Bearer {{user_token}}'
+```
+
+**9. Try to end the session before it starts.** This returns `400 invalid_transition`.
+
+```bash
+curl --location --request POST 'http://localhost:8000/api/sessions/{{session_id}}/end/' \
+--header 'Authorization: Bearer {{user_token}}'
+```
+
+**10. Assign the provider**
+
+```bash
+curl --location 'http://localhost:8000/api/sessions/{{session_id}}/assign/' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer {{user_token}}' \
+--data-raw '{"provider_id": {{provider_id}}}'
+```
+
+**11. Provider accepts**
+
+```bash
+curl --location --request POST 'http://localhost:8000/api/sessions/{{session_id}}/accept/' \
+--header 'Authorization: Bearer {{provider_token}}'
+```
+
+**12. User starts the session.** This needs a balance of at least 5 × rate, which is ₹250 here.
+
+```bash
+curl --location --request POST 'http://localhost:8000/api/sessions/{{session_id}}/start/' \
+--header 'Authorization: Bearer {{user_token}}'
+```
+
+**13. Bill elapsed minutes.** Wait a minute or two first. It's safe to repeat: a minute is never charged twice. Under Docker, the `billing` container also does this every 60s.
+
+```bash
+curl --location --request POST 'http://localhost:8000/api/sessions/{{session_id}}/bill/' \
+--header 'Authorization: Bearer {{user_token}}'
+```
+
+**14. End the session.** Any whole minutes not yet billed are charged first. To end it as the provider, use `provider_token` instead.
+
+```bash
+curl --location --request POST 'http://localhost:8000/api/sessions/{{session_id}}/end/' \
+--header 'Authorization: Bearer {{user_token}}'
+```
+
+**15. Check the ledger.** It shows one credit and one debit per billed minute.
+
+```bash
+curl --location 'http://localhost:8000/api/wallet/transactions/' \
+--header 'Authorization: Bearer {{user_token}}'
 ```
 
 ## Project layout
