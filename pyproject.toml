@@ -1,7 +1,25 @@
 [project]
 name = "django-wallet-billing"
 version = "0.1.0"
-description = "Add your description here"
+description = "Wallet-based per-minute billing for 1:1 consultation sessions (Django + DRF)"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "dj-database-url>=3.1.2",
+    "django>=6.1.4",
+    "djangorestframework>=3.18.3",
+    "djangorestframework-simplejwt>=5.5.1",
+    "psycopg[binary]>=3.3.10",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "time-machine>=3.6.0",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["test_*.py"]
+addopts = "-q"

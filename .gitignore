@@ -8,3 +8,14 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Local state
+db.sqlite3
+.env
+.pytest_cache/
+
+# Not part of the submission
+docs/*.pdf
+skills-lock.json
+.agents/
+.claude/
