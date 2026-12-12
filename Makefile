@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up down restart logs ps build test test-local migrate shell bill clean
+.PHONY: help up down restart logs ps build test test-local migrate superuser shell bill clean
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ test-local: ## Run the test suite locally with SQLite (needs uv)
 
 migrate: ## Apply database migrations
 	$(COMPOSE) run --rm app python manage.py migrate
+
+superuser: ## Create a Django admin login (interactive), then open http://localhost:8000/admin/
+	$(COMPOSE) exec app python manage.py createsuperuser
 
 shell: ## Open a Django shell in the app container
 	$(COMPOSE) run --rm app python manage.py shell

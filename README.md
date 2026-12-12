@@ -37,6 +37,7 @@ Other targets (run `make` to list them all):
 make test      # run the test suite inside the container against PostgreSQL
 make logs      # follow logs from all services
 make bill      # run one billing pass now
+make superuser  # create an admin login for http://localhost:8000/admin/
 make shell     # Django shell in the app container
 make down      # stop (keeps data);  make clean  # stop and delete the DB volume
 ```
@@ -80,6 +81,13 @@ Required scenarios and where they're tested:
 | 6 | Duplicate billing charges once | [tests/test_06_duplicate_billing.py](tests/test_06_duplicate_billing.py) |
 
 [tests/test_accounts.py](tests/test_accounts.py) covers registration, JWT and roles.
+
+## Django admin
+
+The admin is at **http://localhost:8000/admin/**. Create a login with `make superuser` (or `uv run python manage.py createsuperuser` locally).
+
+- Users and provider rates can be edited.
+- Wallets, the ledger, recharges and sessions are **read-only**. Balances and session states must change only through the services, so every change is written to the ledger and checked by the state machine.
 
 ## API
 
