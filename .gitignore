@@ -19,3 +19,4 @@ docs/*.pdf
 skills-lock.json
 .agents/
 .claude/
+staticfiles/

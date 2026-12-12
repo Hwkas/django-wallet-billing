@@ -1,0 +1,62 @@
+x-app: &app
+  build: .
+  image: django-wallet-billing:latest
+  environment:
+    DATABASE_URL: postgres://wallet:wallet@db:5432/wallet_billing
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-insecure-secret-key-change-me}
+    DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,app}
+    RECHARGE_WEBHOOK_SECRET: ${RECHARGE_WEBHOOK_SECRET:-dev-webhook-secret}
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:19.0-alpine3.24
+    environment:
+      POSTGRES_DB: wallet_billing
+      POSTGRES_USER: wallet
+      POSTGRES_PASSWORD: wallet
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wallet -d wallet_billing"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # API server. The entrypoint runs migrations before gunicorn starts.
+  app:
+    <<: *app
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  # Periodic billing: charges elapsed minutes for every in-progress session.
+  billing:
+    <<: *app
+    environment:
+      DATABASE_URL: postgres://wallet:wallet@db:5432/wallet_billing
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-insecure-secret-key-change-me}
+      RECHARGE_WEBHOOK_SECRET: ${RECHARGE_WEBHOOK_SECRET:-dev-webhook-secret}
+      RUN_MIGRATIONS: "0"
+      BILLING_INTERVAL_SECONDS: ${BILLING_INTERVAL_SECONDS:-60}
+    command: >
+      sh -c 'while true; do
+               python manage.py bill_active_sessions;
+               sleep "$$BILLING_INTERVAL_SECONDS";
+             done'
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+.pytest_cache
+**/__pycache__
+*.py[oc]
+db.sqlite3
+staticfiles
+docs/*.pdf
+skills-lock.json
+.claude
+.agents
