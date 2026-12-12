@@ -80,7 +80,9 @@ Required scenarios and where they're tested:
 | 5 | Duplicate recharge callback credits once | [tests/test_05_duplicate_recharge_callback.py](tests/test_05_duplicate_recharge_callback.py) |
 | 6 | Duplicate billing charges once | [tests/test_06_duplicate_billing.py](tests/test_06_duplicate_billing.py) |
 
-[tests/test_accounts.py](tests/test_accounts.py) covers registration, JWT and roles.
+Additional tests:
+- [tests/test_07_concurrency.py](tests/test_07_concurrency.py) races 8 threads against the row locks. It covers simultaneous billing, duplicate callbacks, double start, and money running out mid-race. These tests only run on PostgreSQL (`make test`) and are skipped on SQLite.
+- [tests/test_accounts.py](tests/test_accounts.py) covers registration, JWT and roles.
 
 ## Django admin
 
@@ -267,7 +269,7 @@ config/          settings, URLs, domain errors and the DRF exception handler
 accounts/        custom User, group-based roles, ProviderProfile, register/JWT
 wallet/          Wallet, WalletTransaction ledger, Recharge, wallet services, webhook
 consultations/   ConsultationSession, state machine and billing services, bill command
-tests/           pytest suite (required scenarios 01–06, plus accounts)
+tests/           pytest suite (required scenarios 01–06, concurrency 07, accounts)
 docs/DESIGN.md   state diagram, ER diagram, implementation decisions
 docker/          container entrypoint (runs migrations, then the command)
 Dockerfile       uv-based image; gunicorn serves the API

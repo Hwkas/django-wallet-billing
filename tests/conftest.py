@@ -30,7 +30,7 @@ def clock():
 def make_consumer():
     def _make(username="alice", balance="0.00"):
         user = User.objects.create_user(username=username, password="pass12345")
-        user.groups.add(Group.objects.get(name=roles.CONSUMER))
+        user.groups.add(Group.objects.get_or_create(name=roles.CONSUMER)[0])
         Wallet.objects.create(user=user, balance=Decimal(balance))
         return user
 
@@ -41,7 +41,7 @@ def make_consumer():
 def make_provider():
     def _make(username="dr_bob", rate="50.00"):
         user = User.objects.create_user(username=username, password="pass12345")
-        user.groups.add(Group.objects.get(name=roles.PROVIDER))
+        user.groups.add(Group.objects.get_or_create(name=roles.PROVIDER)[0])
         ProviderProfile.objects.create(user=user, per_minute_rate=Decimal(rate))
         return user
 

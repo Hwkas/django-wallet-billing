@@ -129,7 +129,16 @@ The brief puts an admin panel out of scope. One is included for inspection, but 
 ### Testing
 The tests use pytest, pytest-django and `time-machine`. The clock is frozen and moved forward explicitly, so the billing tests are deterministic and need no `sleep`. Each required scenario has its own file (`tests/test_01_…` to `tests/test_06_…`). The happy-path test goes through the real HTTP API, including registration and JWT login.
 
+### Concurrency is tested, not just designed
+[tests/test_07_concurrency.py](../tests/test_07_concurrency.py) runs real races on PostgreSQL. Each test uses a barrier to release 8 threads at once, each thread has its own connection, and the tests use real transactions. The races are:
+- simultaneous `bill` calls on one session (each minute is charged once);
+- duplicate recharge callbacks (the wallet is credited once);
+- two sessions started at once for the same user (exactly one starts);
+- billing races when the money runs out mid-race (no overdraft, and the system ends the session once).
+
+These tests were run with every `select_for_update` removed. Three of the four then fail: racing threads collide on the unique constraints and get `IntegrityError` (HTTP 500). The constraints still stop any double charge, but the API breaks under contention. With the locks in place, the late threads simply wait and then see nothing left to do. The tests skip on SQLite.
+
 ### Known limitations and possible next steps
-- SQLite ignores `SELECT … FOR UPDATE`. The tests check the logic, but true concurrent safety needs PostgreSQL. The database constraints still apply on both.
+- PostgreSQL is the supported database. SQLite is kept only for quick local runs. It ignores `SELECT … FOR UPDATE`, so it can't give real concurrency guarantees, although the database constraints still apply.
 - Periodic billing is a small `billing` container that runs the management command in a loop (every 60s by default). It is simple, and safe to run more than once, because billing is idempotent. In production, a Celery beat task (or similar) would call the same `bill_session()`.
 - Wallets have a single currency (INR), as the brief allows.

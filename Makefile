@@ -26,7 +26,7 @@ build: ## Build the app image
 
 test: ## Run the test suite inside the app container against PostgreSQL
 	$(COMPOSE) up -d --wait db
-	$(COMPOSE) run --rm --no-deps -e RUN_MIGRATIONS=0 app pytest -p no:cacheprovider
+	$(COMPOSE) run --build --rm --no-deps -e RUN_MIGRATIONS=0 app pytest -p no:cacheprovider -rs
 
 test-local: ## Run the test suite locally with SQLite (needs uv)
 	uv run pytest
